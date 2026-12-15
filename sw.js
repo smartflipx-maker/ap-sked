@@ -1,4 +1,4 @@
-var VERSION = 'apsked-v5';
+var VERSION = 'apsked-v6';
 var SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'fonts/manrope-latin.woff2', 'fonts/cormorant-garamond-italic-latin.woff2'];
 

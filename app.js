@@ -1723,7 +1723,9 @@ function shCopyLink() {
 function ownerHasData() { return !!(S.ui.tourDone || Object.keys(S.schedule).length || S.settings.token); }
 function readSaved() { try { var r = JSON.parse(localStorage.getItem(VKEY)); return r && typeof r.code === 'string' ? r : null; } catch (e) { return null; } }
 function clearHash() { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+function keepHash(code) { try { history.replaceState(null, '', location.pathname + location.search + '#s=' + code); } catch (e) {} }
 function vStart(sn) {
+  if (sn.code) keepHash(sn.code);
   VM.sn = sn; VM.st = 'ok'; VM.tab = 'cal';
   var t = ymd(now()), inR = t >= sn.f && t <= sn.e, ref = inR ? t : sn.f, p = ref.split('-');
   VM.y = +p[0]; VM.m = +p[1] - 1; VM.sel = ref;
@@ -1737,9 +1739,9 @@ function bootViewer() {
     unpackSnap(mh[1]).then(readSnap).then(function (sn) {
       sn.code = VM.code;
       if (owner) { vStart(sn); return; }
-      if (!saved) { try { localStorage.setItem(VKEY, JSON.stringify({ code: VM.code, t: sn.t })); } catch (e) {} clearHash(); vStart(sn); return; }
-      if (saved.code === VM.code) { clearHash(); vStart(sn); return; }
-      return unpackSnap(saved.code).then(readSnap).then(function (old) { old.code = saved.code; VM.other = old; VM.fresh = sn; VM.st = 'choose'; vRender(); }, function () { try { localStorage.setItem(VKEY, JSON.stringify({ code: VM.code, t: sn.t })); } catch (e) {} clearHash(); vStart(sn); });
+      if (!saved) { try { localStorage.setItem(VKEY, JSON.stringify({ code: VM.code, t: sn.t })); } catch (e) {} vStart(sn); return; }
+      if (saved.code === VM.code) { vStart(sn); return; }
+      return unpackSnap(saved.code).then(readSnap).then(function (old) { old.code = saved.code; VM.other = old; VM.fresh = sn; VM.st = 'choose'; vRender(); }, function () { try { localStorage.setItem(VKEY, JSON.stringify({ code: VM.code, t: sn.t })); } catch (e) {} vStart(sn); });
     }).catch(function () { VM.st = 'bad'; vRender(); });
     return true;
   }
@@ -1835,9 +1837,9 @@ function vAct(a, v) {
     case 'vToday': var t = now(); VM.y = t.getFullYear(); VM.m = t.getMonth(); VM.sel = ymd(t); vRender(); break;
     case 'vPick': VM.sel = v; vRender(); break;
     case 'vIcs': sendIcs(VM.sn); break;
-    case 'vUseNew': try { localStorage.setItem(VKEY, JSON.stringify({ code: VM.fresh.code, t: VM.fresh.t })); } catch (e) {} clearHash(); vStart(VM.fresh); break;
-    case 'vKeep': clearHash(); vStart(VM.other); break;
-    case 'vSaved': var sv = readSaved(); if (sv) unpackSnap(sv.code).then(readSnap).then(function (sn) { sn.code = sv.code; clearHash(); vStart(sn); }).catch(function () { toast('The saved schedule could not be opened.'); }); break;
+    case 'vUseNew': try { localStorage.setItem(VKEY, JSON.stringify({ code: VM.fresh.code, t: VM.fresh.t })); } catch (e) {} vStart(VM.fresh); break;
+    case 'vKeep': vStart(VM.other); break;
+    case 'vSaved': var sv = readSaved(); if (sv) unpackSnap(sv.code).then(readSnap).then(function (sn) { sn.code = sv.code; vStart(sn); }).catch(function () { toast('The saved schedule could not be opened.'); }); break;
     case 'vBack': clearHash(); location.reload(); break;
   }
 }
