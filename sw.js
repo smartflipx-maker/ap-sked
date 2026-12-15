@@ -1,4 +1,4 @@
-var VERSION = 'apsked-v6';
+var VERSION = 'apsked-v7';
 var SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'fonts/manrope-latin.woff2', 'fonts/cormorant-garamond-italic-latin.woff2'];
 
@@ -18,12 +18,9 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   e.respondWith(
-    caches.match(req).then(function (hit) {
-      var net = fetch(req).then(function (res) {
-        if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
-        return res;
-      }).catch(function () { return hit; });
-      return hit || net;
-    })
+    fetch(req).then(function (res) {
+      if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
+      return res;
+    }).catch(function () { return caches.match(req).then(function (hit) { return hit || caches.match('index.html'); }); })
   );
 });
