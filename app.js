@@ -3,7 +3,7 @@
 
 /* ---------- constants ---------- */
 var KEY = 'apsked.v1';
-var VER = '1.5';
+var VER = '1.6';
 var PUBURL = 'https://smartflipx-maker.github.io/ap-sked/';
 var VKEY = 'apsked.view';
 var BK = ['hem', 'uri', 'che', 'ed', 'er'];
@@ -308,6 +308,7 @@ function tabsBar() {
   $('tabs').innerHTML = T.map(function (t) { return '<button class="' + (cur === t[0] ? 'on' : '') + '" data-a="tab" data-v="' + t[0] + '">' + ic(t[2]) + t[1] + '</button>'; }).join('');
 }
 var deferredInstall = null;
+function inAppOrOtherIOS() { return isIOS() && /CriOS|FxiOS|EdgiOS|FBAN|FBAV|Instagram|Line\/|Messenger|GSA/i.test(navigator.userAgent); }
 function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
 function banner() {
   if (VM) return;
@@ -414,7 +415,7 @@ function syncCard() {
 
 /* ----- Calendar ----- */
 function viewCal() {
-  var h = '<div class="seg">' + ['month', 'week', 'day'].map(function (m) { return '<button class="' + (cal.mode === m ? 'on' : '') + '" data-a="mode" data-v="' + m + '">' + m[0].toUpperCase() + m.slice(1) + '</button>'; }).join('') + '</div>';
+  var h = '<div class="calhd"><h2>Calendar</h2><button class="shb" data-a="shareSched">' + ic('send') + 'Share Schedule</button></div><div class="seg">' + ['month', 'week', 'day'].map(function (m) { return '<button class="' + (cal.mode === m ? 'on' : '') + '" data-a="mode" data-v="' + m + '">' + m[0].toUpperCase() + m.slice(1) + '</button>'; }).join('') + '</div>';
   if (cal.mode === 'month') h += calMonth();
   else if (cal.mode === 'week') h += calWeek();
   else h += calDay();
@@ -605,7 +606,6 @@ function viewSet() {
     f('Grace after scheduled end (minutes)', 'graceMin', 'number', '15', ' inputmode="numeric" min="0"') +
     '<div class="mut">If you do not clock out within the grace time, the scheduled end is used.</div>' +
     '<div class="two"><div><label class="l">Default start</label><input type="time" data-s="defStart" value="' + esc(s.defStart) + '"></div><div><label class="l">Default end</label><input type="time" data-s="defEnd" value="' + esc(s.defEnd) + '"></div></div></div>' +
-    '<div class="card"><h3>Share Schedule</h3><div class="mut">Send a copy of your schedule to someone. They can view it but not change it. Hours, pay, reports, notes and Telegram details are never included.</div><button class="btn out" data-a="shareSched">Share Schedule</button></div>' +
     '<div class="card"><h3>Offline Queue</h3><div class="row"><span>Waiting to send</span><b>' + q + ' message' + (q === 1 ? '' : 's') + '</b></div><div class="mut">Messages sent with no signal are saved with their real time and go out when you are back online, or when you open the app.</div><button class="btn out" data-a="retry">Retry Now</button></div>' +
     '<div class="card"><h3>Help</h3><div class="two"><button class="btn out" data-a="help">How to Use</button><button class="btn out" data-a="tour">Replay Welcome</button></div><button class="btn out" data-a="walk">Replay Walkthrough</button></div>' +
     '<div class="card"><h3>Your Data</h3><div class="mut">Everything lives on this phone. The backup file does not include your bot token, photos or videos.</div><div class="two"><button class="btn out" data-a="export">Export Backup</button><button class="btn out" data-a="importPick">Import Backup</button></div><input type="file" id="impf" accept="application/json,.json" hidden><button class="btn outr" data-a="clearAll">Erase All Data on This Phone</button></div>' +
@@ -817,7 +817,7 @@ function installSheet() {
   if (!isIOS() && deferredInstall) {
     return shHead('Install AP Sked') + '<p>Install it to open like an app, with no browser bar.</p><button class="btn" data-a="doInstall">Install</button>';
   }
-  return shHead('Add to Home Screen') + '<ol style="padding-left:20px"><li>Open this page in <b>Safari</b> (not inside another app).</li><li>Tap the <b>Share</b> button at the bottom of the screen.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. AP Sked now opens like any other app.</li></ol><div class="two"><button class="btn out" data-a="installDone">I Did This</button><button class="btn" data-a="closeSheet">Close</button></div>';
+  return shHead('Add to Home Screen') + (inAppOrOtherIOS() ? '<div class="note" style="margin:0 0 8px"><b>You are not in Safari.</b> Tap the browser menu and choose Open in Safari, then follow the steps.</div>' : '') + '<ol style="padding-left:20px"><li>Open this page in <b>Safari</b> (not inside another app).</li><li>Tap the <b>Share</b> button at the bottom of the screen.</li><li>Scroll down and tap <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b>. AP Sked now opens like any other app.</li></ol><div class="two"><button class="btn out" data-a="installDone">I Did This</button><button class="btn" data-a="closeSheet">Close</button></div>';
 }
 function loadSample() {
   var y = now().getFullYear(), m = now().getMonth(), dim = new Date(y, m + 1, 0).getDate(), pat = ['hem', 'uri', 'che', 'ed', 'off', 'off', 'off'], n = 0;
@@ -1666,21 +1666,22 @@ function sendIcs(sn) {
 /* owner side */
 function openShare() {
   var t = ymd(now());
-  form = { rng: '30', from: t, to: ymd(addD(now(), 29)), link: '' };
+  form = { rng: 'shown', from: t, to: ymd(addD(now(), 29)), link: '' };
   showSheet(shareSheet);
 }
+function shownMonth() { if (cal.mode === 'month') return { y: cal.y, m: cal.m }; var d = pd(cal.sel); return { y: d.getFullYear(), m: d.getMonth() }; }
 function shRange() {
   var f = form, t = ymd(now()), d = now();
   if (f.rng === '30') return [t, ymd(addD(d, 29))];
   if (f.rng === 'per') { var p = periodFor(d); return [p.stDs, p.enDs]; }
-  if (f.rng === 'mon') return [t, ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
+  if (f.rng === 'shown') { var mv = shownMonth(); return [mv.y + '-' + pad(mv.m + 1) + '-01', mv.y + '-' + pad(mv.m + 1) + '-' + pad(new Date(mv.y, mv.m + 1, 0).getDate())]; }
   return [f.from || t, f.to || t];
 }
 function shareSheet() {
   var f = form, r = shRange(), n = validDs(r[0]) && validDs(r[1]) && r[0] <= r[1] ? snapEntries(r[0], r[1]).filter(function (x) { return x[1] !== 5; }).length : 0;
   function opt(v, t) { return '<button class="ck' + (f.rng === v ? ' done' : '') + '" data-a="shRange" data-v="' + v + '"><span class="cb">' + (f.rng === v ? ic('check') : '') + '</span><span class="tx">' + t + '</span></button>'; }
   var h = shHead('Share Schedule') + '<div class="mut">Send a copy of your schedule. The other person can view it but not change it. It is a copy as of now. Later changes are not sent automatically.</div>' +
-    '<label class="l">What To Include</label>' + opt('30', 'Next 30 Days') + opt('per', 'This Pay Period') + opt('mon', 'Rest Of This Month') + opt('pick', 'Pick Dates');
+    '<label class="l">What To Include</label>' + opt('shown', 'Month Shown (' + MON[shownMonth().m] + ' ' + shownMonth().y + ')') + opt('30', 'Next 30 Days') + opt('per', 'This Pay Period') + opt('pick', 'Pick Dates');
   if (f.rng === 'pick') h += '<div class="two"><div><label class="l">From</label><input type="date" data-f="from" data-r="1" value="' + esc(f.from) + '"></div><div><label class="l">To</label><input type="date" data-f="to" data-r="1" value="' + esc(f.to) + '"></div></div>';
   h += '<div class="row"><span>' + shortDate(r[0]) + ' – ' + shortDate(r[1]) + '</span><b>' + n + ' working shift' + (n === 1 ? '' : 's') + '</b></div>' +
     '<div class="note"><b>Shared:</b> shift dates, times and bench names' + (S.settings.name ? ', and your name (' + esc(S.settings.name) + ')' : '') + '.<br><b>Never shared:</b> hours, pay, reports, notes, Telegram details.<br>Anyone who gets the link or file can read it. The link cannot be turned off after it is sent.</div>';

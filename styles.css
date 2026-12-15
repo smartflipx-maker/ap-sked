@@ -190,3 +190,7 @@ button:disabled{opacity:.5;cursor:default}
 @keyframes spMin{from{transform:rotate(-720deg)}to{transform:rotate(0)}}
 @keyframes spHr{from{transform:rotate(-120deg)}to{transform:rotate(0)}}
 @media (prefers-reduced-motion:reduce){#splash *{animation-duration:.01s!important;animation-delay:0s!important}}
+.calhd{display:flex;justify-content:space-between;align-items:center;margin:2px 0 4px}
+.calhd h2{margin:0;font-size:20px;font-weight:600}
+.shb{display:inline-flex;align-items:center;gap:5px;background:#fff;color:var(--teal);border:1.5px solid var(--teal);border-radius:16px;padding:6px 12px;font-weight:600;font-size:13px;cursor:pointer}
+.shb .ic{width:15px;height:15px}
