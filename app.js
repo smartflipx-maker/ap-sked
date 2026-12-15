@@ -310,6 +310,7 @@ function tabsBar() {
 var deferredInstall = null;
 function isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
 function banner() {
+  if (VM) return;
   var h = '';
   if (!standalone() && !S.ui.installHidden && (isIOS() || deferredInstall)) {
     h = '<div class="banner"><div><b>Install AP Sked</b><br>' + (isIOS() ? 'Add it to your Home Screen to open it like an app.' : 'Install it to open it like an app.') + '</div><button class="btn sm" data-a="installHelp">' + (isIOS() ? 'How' : 'Install') + '</button><button class="ib" data-a="hideInstall" aria-label="Dismiss">' + ic('x') + '</button></div>';
