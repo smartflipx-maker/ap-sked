@@ -3,7 +3,11 @@
 
 /* ---------- constants ---------- */
 var KEY = 'apsked.v1';
-var VER = '1.4';
+var VER = '1.5';
+var PUBURL = 'https://smartflipx-maker.github.io/ap-sked/';
+var VKEY = 'apsked.view';
+var BK = ['hem', 'uri', 'che', 'ed', 'er'];
+var VM = null;
 var DEFTEST = 'Test from AP Sked. If you can read this, notifications are working.';
 var BENCH = {
   hem: { n: 'Hematology Bench', s: 'HEM', c: '#E11D48', campus: 'tampa', label: 'Hematology Bench (Tampa)' },
@@ -290,7 +294,7 @@ function tagFor(ds) {
 }
 
 /* ---------- render ---------- */
-function render() { header(); banner(); tabsBar(); view(); }
+function render() { if (VM) { vRender(); return; } header(); banner(); tabsBar(); view(); }
 function header() {
   var cs = connState();
   var txt = cs === 'ok' ? 'Telegram connected' : cs === 'wait' ? queuedCount() + ' waiting to send' : 'Telegram not set up';
@@ -313,6 +317,7 @@ function banner() {
   $('banner').innerHTML = h;
 }
 function view() {
+  if (VM) return;
   var v = $('view'); swOpen = null;
   if (tab === 'home') v.innerHTML = viewHome();
   else if (tab === 'cal') v.innerHTML = viewCal();
@@ -599,6 +604,7 @@ function viewSet() {
     f('Grace after scheduled end (minutes)', 'graceMin', 'number', '15', ' inputmode="numeric" min="0"') +
     '<div class="mut">If you do not clock out within the grace time, the scheduled end is used.</div>' +
     '<div class="two"><div><label class="l">Default start</label><input type="time" data-s="defStart" value="' + esc(s.defStart) + '"></div><div><label class="l">Default end</label><input type="time" data-s="defEnd" value="' + esc(s.defEnd) + '"></div></div></div>' +
+    '<div class="card"><h3>Share Schedule</h3><div class="mut">Send a copy of your schedule to someone. They can view it but not change it. Hours, pay, reports, notes and Telegram details are never included.</div><button class="btn out" data-a="shareSched">Share Schedule</button></div>' +
     '<div class="card"><h3>Offline Queue</h3><div class="row"><span>Waiting to send</span><b>' + q + ' message' + (q === 1 ? '' : 's') + '</b></div><div class="mut">Messages sent with no signal are saved with their real time and go out when you are back online, or when you open the app.</div><button class="btn out" data-a="retry">Retry Now</button></div>' +
     '<div class="card"><h3>Help</h3><div class="two"><button class="btn out" data-a="help">How to Use</button><button class="btn out" data-a="tour">Replay Welcome</button></div><button class="btn out" data-a="walk">Replay Walkthrough</button></div>' +
     '<div class="card"><h3>Your Data</h3><div class="mut">Everything lives on this phone. The backup file does not include your bot token, photos or videos.</div><div class="two"><button class="btn out" data-a="export">Export Backup</button><button class="btn out" data-a="importPick">Import Backup</button></div><input type="file" id="impf" accept="application/json,.json" hidden><button class="btn outr" data-a="clearAll">Erase All Data on This Phone</button></div>' +
@@ -827,7 +833,15 @@ function loadSample() {
 /* ---------- actions ---------- */
 function act(a, el) {
   var v = el.getAttribute('data-v');
+  if (VM) { vAct(a, v); return; }
   switch (a) {
+    case 'shareSched': openShare(); break;
+    case 'shRange': form.rng = v; form.link = ''; drawSheet(); break;
+    case 'shDates': form.link = ''; drawSheet(); break;
+    case 'shLink': shMakeLink(); break;
+    case 'shIcs': shMakeIcs(); break;
+    case 'shSend': shSendLink(); break;
+    case 'shCopy': shCopyLink(); break;
     case 'tab': tab = v; upLocked = true; repLocked = true; render(); window.scrollTo(0, 0); break;
     case 'goSet': closeSheet(); tab = 'set'; render(); window.scrollTo(0, 0); break;
     case 'goCal': tab = 'cal'; cal.mode = 'month'; render(); break;
@@ -1512,6 +1526,7 @@ function endWalk() {
 }
 window.addEventListener('resize', function () { if (walking) walkShow(); });
 window.apBack = function () {
+  if (VM) { if (VM.st === 'ok' && VM.tab !== 'cal') { VM.tab = 'cal'; vRender(); window.scrollTo(0, 0); return true; } return false; }
   if (walking) { endWalk(); return true; }
   if (sheetOpen()) { closeSheet(); return true; }
   if (tab === 'guide' || tab === 'about') { tab = 'set'; render(); window.scrollTo(0, 0); return true; }
@@ -1566,7 +1581,7 @@ document.addEventListener('input', function (e) {
 });
 document.addEventListener('change', function (e) {
   var t = e.target;
-  if (t.hasAttribute('data-f')) { form[t.getAttribute('data-f')] = t.value; if (t.hasAttribute('data-r') && sheetFn) { if (t.getAttribute('data-f') === 'from' && form.mins) form.to = dtl(new Date(new Date(form.from).getTime() + form.mins * 60000)); if (t.getAttribute('data-f') === 'to') form.mins = 0; drawSheet(); } }
+  if (t.hasAttribute('data-f')) { form[t.getAttribute('data-f')] = t.value; if (t.hasAttribute('data-r') && sheetFn) { if (sheetFn === shareSheet) form.link = ''; if (t.getAttribute('data-f') === 'from' && form.mins) form.to = dtl(new Date(new Date(form.from).getTime() + form.mins * 60000)); if (t.getAttribute('data-f') === 'to') form.mins = 0; drawSheet(); } }
   else if (t.hasAttribute('data-p')) { pick[t.getAttribute('data-p')] = t.value; }
   else if (t.hasAttribute('data-s')) { setSetting(t); if (tab === 'set') { header(); banner(); } }
   else if (t.id === 'impf' && t.files && t.files[0]) { importData(t.files[0]); t.value = ''; }
@@ -1578,6 +1593,255 @@ document.addEventListener('visibilitychange', function () { if (!document.hidden
 window.addEventListener('focus', function () { flush(); });
 setInterval(function () { if (tab === 'home' && !sheetOpen() && !walking && !document.hidden) view(); }, 30000);
 
+/* ---------- share schedule (snapshot, no cloud) ---------- */
+function b64u(bytes) { var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function unb64u(str) { str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; var s = atob(str), b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; }
+function streamBytes(bytes, Ctor, fmt) {
+  var cs = new Ctor(fmt), w = cs.writable.getWriter(); function nop() {} w.write(bytes).catch(nop); w.close().catch(nop);
+  return new Response(cs.readable).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+}
+function packSnap(obj) {
+  var bytes = new TextEncoder().encode(JSON.stringify(obj));
+  if (window.CompressionStream) return streamBytes(bytes, window.CompressionStream, 'deflate-raw').then(function (z) { return 'z' + b64u(z); }).catch(function () { return 'p' + b64u(bytes); });
+  return Promise.resolve('p' + b64u(bytes));
+}
+function unpackSnap(code) {
+  return Promise.resolve().then(function () {
+    var k = code.charAt(0), raw = unb64u(code.slice(1));
+    if (k === 'p') return JSON.parse(new TextDecoder().decode(raw));
+    if (k === 'z' && window.DecompressionStream) return streamBytes(raw, window.DecompressionStream, 'deflate-raw').then(function (b) { return JSON.parse(new TextDecoder().decode(b)); });
+    throw new Error('fmt');
+  });
+}
+function snapEntries(from, to) {
+  var a = dnum(from), out = [];
+  function add(ds, bench, st, en) {
+    if (ds < from || ds > to) return;
+    var bi = bench === 'off' ? 5 : BK.indexOf(bench); if (bi < 0) return;
+    out.push([dnum(ds) - a, bi, bench === 'off' ? '' : st.replace(':', ''), bench === 'off' ? '' : en.replace(':', '')]);
+  }
+  Object.keys(S.schedule).forEach(function (ds) { var s = S.schedule[ds]; if (s.type === 'off') add(ds, 'off'); else add(ds, s.bench, s.start, s.end); });
+  S.pickups.forEach(function (p) { if (validDs(p.date) && p.start && p.end) add(p.date, p.bench, p.start, p.end); });
+  return out.sort(function (x, y) { return x[0] - y[0]; });
+}
+function readSnap(o) {
+  if (!o || o.v !== 1 || !validDs(o.f) || !validDs(o.e) || !isFinite(o.t)) throw new Error('bad');
+  var base = dnum(o.f), map = {}, cnt = 0;
+  (Array.isArray(o.d) ? o.d : []).slice(0, 500).forEach(function (r) {
+    if (!Array.isArray(r)) return;
+    var n = +r[0], bi = +r[1];
+    if (!(n >= 0 && n <= 800) || !(bi >= 0 && bi <= 5)) return;
+    var e = { b: bi === 5 ? 'off' : BK[bi] };
+    if (bi !== 5) {
+      if (!/^\d{4}$/.test(r[2]) || !/^\d{4}$/.test(r[3])) return;
+      var h1 = +r[2].slice(0, 2), m1 = +r[2].slice(2), h2 = +r[3].slice(0, 2), m2 = +r[3].slice(2);
+      if (h1 > 23 || h2 > 23 || m1 > 59 || m2 > 59) return;
+      e.st = r[2].slice(0, 2) + ':' + r[2].slice(2); e.en = r[3].slice(0, 2) + ':' + r[3].slice(2);
+    }
+    var ds = dfrom(base + n); (map[ds] = map[ds] || []).push(e); cnt++;
+  });
+  return { t: +o.t, n: String(o.n || '').slice(0, 40), f: o.f, e: o.e, map: map, cnt: cnt };
+}
+function stampLabel(t) { var d = new Date(t); return shortDate(ymd(d)) + ', ' + hm12(d); }
+function icsDt(d) { return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00'; }
+function icsText(sn) {
+  var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//APLabs//AP Sked//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  var stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  Object.keys(sn.map).sort().forEach(function (ds) {
+    sn.map[ds].forEach(function (e, i) {
+      if (e.b === 'off') return;
+      var st = at(ds, e.st), en = at(ds, e.en); if (en <= st) en = addD(en, 1);
+      L.push('BEGIN:VEVENT', 'UID:' + ds + '-' + i + '@apsked.aplabs', 'DTSTAMP:' + stamp, 'DTSTART:' + icsDt(st), 'DTEND:' + icsDt(en), 'SUMMARY:' + BENCH[e.b].label.replace(/,/g, ' '), 'END:VEVENT');
+    });
+  });
+  L.push('END:VCALENDAR');
+  return L.join('\r\n') + '\r\n';
+}
+function sendIcs(sn) {
+  if (!sn.cnt || !Object.keys(sn.map).some(function (k) { return sn.map[k].some(function (e) { return e.b !== 'off'; }); })) { toast('No working shifts to add'); return; }
+  var blob = new Blob([icsText(sn)], { type: 'text/calendar;charset=utf-8' });
+  shareBlob(blob, 'AP-Sked-Schedule.ics', 'text/calendar', 'AP Sked schedule').catch(function (e) { if (e && e.name === 'AbortError') return; toast('Could not share the calendar file.'); });
+}
+/* owner side */
+function openShare() {
+  var t = ymd(now());
+  form = { rng: '30', from: t, to: ymd(addD(now(), 29)), link: '' };
+  showSheet(shareSheet);
+}
+function shRange() {
+  var f = form, t = ymd(now()), d = now();
+  if (f.rng === '30') return [t, ymd(addD(d, 29))];
+  if (f.rng === 'per') { var p = periodFor(d); return [p.stDs, p.enDs]; }
+  if (f.rng === 'mon') return [t, ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0))];
+  return [f.from || t, f.to || t];
+}
+function shareSheet() {
+  var f = form, r = shRange(), n = validDs(r[0]) && validDs(r[1]) && r[0] <= r[1] ? snapEntries(r[0], r[1]).filter(function (x) { return x[1] !== 5; }).length : 0;
+  function opt(v, t) { return '<button class="ck' + (f.rng === v ? ' done' : '') + '" data-a="shRange" data-v="' + v + '"><span class="cb">' + (f.rng === v ? ic('check') : '') + '</span><span class="tx">' + t + '</span></button>'; }
+  var h = shHead('Share Schedule') + '<div class="mut">Send a copy of your schedule. The other person can view it but not change it. It is a copy as of now. Later changes are not sent automatically.</div>' +
+    '<label class="l">What To Include</label>' + opt('30', 'Next 30 Days') + opt('per', 'This Pay Period') + opt('mon', 'Rest Of This Month') + opt('pick', 'Pick Dates');
+  if (f.rng === 'pick') h += '<div class="two"><div><label class="l">From</label><input type="date" data-f="from" data-r="1" value="' + esc(f.from) + '"></div><div><label class="l">To</label><input type="date" data-f="to" data-r="1" value="' + esc(f.to) + '"></div></div>';
+  h += '<div class="row"><span>' + shortDate(r[0]) + ' – ' + shortDate(r[1]) + '</span><b>' + n + ' working shift' + (n === 1 ? '' : 's') + '</b></div>' +
+    '<div class="note"><b>Shared:</b> shift dates, times and bench names' + (S.settings.name ? ', and your name (' + esc(S.settings.name) + ')' : '') + '.<br><b>Never shared:</b> hours, pay, reports, notes, Telegram details.<br>Anyone who gets the link or file can read it. The link cannot be turned off after it is sent.</div>';
+  if (f.link) {
+    h += '<label class="l">Link</label><textarea id="shlink" readonly rows="3">' + esc(f.link) + '</textarea><div class="two"><button class="btn" data-a="shSend">Share Link</button><button class="btn out" data-a="shCopy">Copy Link</button></div>';
+  } else {
+    h += '<button class="btn" data-a="shLink">Share As Link</button>';
+  }
+  h += '<button class="btn out" data-a="shIcs">Share As Calendar File</button>';
+  return h;
+}
+function shCheck() {
+  var r = shRange();
+  if (!validDs(r[0]) || !validDs(r[1])) { toast('Choose the dates'); return null; }
+  if (r[0] > r[1]) { toast('The end date must be after the start'); return null; }
+  if (dnum(r[1]) - dnum(r[0]) > 400) { toast('Choose 13 months or less'); return null; }
+  var d = snapEntries(r[0], r[1]);
+  if (!d.length) { toast('Nothing is scheduled in this range'); return null; }
+  return { v: 1, t: Date.now(), n: (S.settings.name || '').slice(0, 40), f: r[0], e: r[1], d: d };
+}
+function shMakeLink() {
+  var o = shCheck(); if (!o) return;
+  packSnap(o).then(function (code) { form.link = PUBURL + '#s=' + code; if (sheetFn === shareSheet) drawSheet(); }).catch(function () { toast('Could not create the link.'); });
+}
+function shMakeIcs() {
+  var o = shCheck(); if (!o) return;
+  var sn; try { sn = readSnap(o); } catch (e) { toast('Could not create the file.'); return; }
+  sendIcs(sn);
+}
+function shSendLink() {
+  var u = form.link; if (!u) return;
+  if (navigator.share) navigator.share({ title: 'AP Sked Schedule', text: 'My schedule, ' + shortDate(shRange()[0]) + ' – ' + shortDate(shRange()[1]), url: u }).catch(function (e) { if (e && e.name === 'AbortError') return; shCopyLink(); });
+  else shCopyLink();
+}
+function shCopyLink() {
+  var u = form.link; if (!u) return;
+  function fb() { var t = $('shlink'); if (t) { t.focus(); t.select(); try { document.execCommand('copy'); toast('Link copied'); return; } catch (e) {} } toast('Select the link and copy it'); }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u).then(function () { toast('Link copied'); }, fb); else fb();
+}
+/* viewer side */
+function ownerHasData() { return !!(S.ui.tourDone || Object.keys(S.schedule).length || S.settings.token); }
+function readSaved() { try { var r = JSON.parse(localStorage.getItem(VKEY)); return r && typeof r.code === 'string' ? r : null; } catch (e) { return null; } }
+function clearHash() { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+function vStart(sn) {
+  VM.sn = sn; VM.st = 'ok'; VM.tab = 'cal';
+  var t = ymd(now()), inR = t >= sn.f && t <= sn.e, ref = inR ? t : sn.f, p = ref.split('-');
+  VM.y = +p[0]; VM.m = +p[1] - 1; VM.sel = ref;
+  vRender();
+}
+function bootViewer() {
+  var mh = /^#s=([A-Za-z0-9_-]+)/.exec(location.hash), saved = readSaved(), owner = ownerHasData();
+  if (mh) {
+    VM = { st: 'loading', tab: 'cal', preview: owner, code: mh[1], other: null };
+    vRender();
+    unpackSnap(mh[1]).then(readSnap).then(function (sn) {
+      sn.code = VM.code;
+      if (owner) { vStart(sn); return; }
+      if (!saved) { try { localStorage.setItem(VKEY, JSON.stringify({ code: VM.code, t: sn.t })); } catch (e) {} clearHash(); vStart(sn); return; }
+      if (saved.code === VM.code) { clearHash(); vStart(sn); return; }
+      return unpackSnap(saved.code).then(readSnap).then(function (old) { old.code = saved.code; VM.other = old; VM.fresh = sn; VM.st = 'choose'; vRender(); }, function () { try { localStorage.setItem(VKEY, JSON.stringify({ code: VM.code, t: sn.t })); } catch (e) {} clearHash(); vStart(sn); });
+    }).catch(function () { VM.st = 'bad'; vRender(); });
+    return true;
+  }
+  if (saved && !owner && localStorage.getItem('apsked.viewoff') !== '1') {
+    VM = { st: 'loading', tab: 'cal', preview: false, code: saved.code, other: null };
+    vRender();
+    unpackSnap(saved.code).then(readSnap).then(function (sn) { sn.code = saved.code; vStart(sn); }).catch(function () { VM = null; render(); });
+    return true;
+  }
+  return false;
+}
+function vHeader() {
+  var n = VM.sn && VM.sn.n;
+  $('hdr').innerHTML = '<svg class="lgo" viewBox="0 0 100 100" aria-hidden="true"><use href="#lg"/></svg><div class="hn"><b>AP Sked</b><span>by APLabs</span></div>' +
+    '<div class="hr"><b>' + esc(n ? n + '’s Schedule' : 'Shared Schedule') + '</b><span>View Only</span></div>';
+}
+function vTabs() {
+  if (VM.st !== 'ok') { $('tabs').innerHTML = ''; return; }
+  var T = [['cal', 'Calendar', 'cal'], ['up', 'Upcoming', 'list'], ['ics', 'Add To My Calendar', 'file']];
+  $('tabs').innerHTML = T.map(function (t) { return '<button class="' + (VM.tab === t[0] ? 'on' : '') + '" data-a="vTab" data-v="' + t[0] + '">' + ic(t[2]) + t[1] + '</button>'; }).join('');
+}
+function vBanner() {
+  var h = '';
+  if (VM.st === 'ok') {
+    h = '<div class="banner"><div><b>Snapshot from ' + esc(stampLabel(VM.sn.t)) + '</b><br>It may be out of date. Ask for a new link after a change.' + (VM.preview ? '<br>This is a preview of what the other person sees.' : '') + '</div></div>';
+  }
+  $('banner').innerHTML = h;
+}
+function vRender() { vHeader(); vBanner(); vTabs(); $('view').innerHTML = vView(); }
+function vTags(ds) {
+  var a = VM.sn.map[ds]; if (!a) return '';
+  return a.map(function (e) { return e.b === 'off' ? '<span class="tag" style="background:' + OFFC + '">OFF</span>' : '<span class="tag" style="background:' + BENCH[e.b].c + '">' + BENCH[e.b].s + '</span>'; }).join('');
+}
+function vView() {
+  var sn = VM.sn, h = '';
+  if (VM.st === 'loading') return '<div class="card"><h3>Opening Schedule</h3><div class="mut">One moment.</div></div>';
+  if (VM.st === 'bad') {
+    var sv = readSaved();
+    return '<div class="card"><h3>This Link Cannot Be Opened</h3><div class="mut">The link may be cut off or copied incorrectly. Ask for a new one.</div>' + (sv ? '<button class="btn out" data-a="vSaved">Show Saved Schedule</button>' : '') + (VM.preview ? '<button class="btn out" data-a="vBack">Back To My App</button>' : '') + '</div>';
+  }
+  if (VM.st === 'choose') {
+    var nw = VM.fresh.t > VM.other.t;
+    return '<div class="card"><h3>' + (nw ? 'Newer Snapshot Found' : 'Older Snapshot Found') + '</h3><div class="mut">This link is from ' + esc(stampLabel(VM.fresh.t)) + '. The saved one on this phone is from ' + esc(stampLabel(VM.other.t)) + '.</div>' +
+      '<button class="btn" data-a="vUseNew">Use This Link</button><button class="btn out" data-a="vKeep">Keep Saved Schedule</button></div>';
+  }
+  if (VM.preview) h += '<button class="btn out" style="margin:0 0 10px" data-a="vBack">Back To My App</button>';
+  if (VM.tab === 'cal') h += vCal();
+  else if (VM.tab === 'up') h += vUp();
+  else h += vIcsView();
+  return h;
+}
+function vCal() {
+  var sn = VM.sn, y = VM.y, m = VM.m, first = new Date(y, m, 1), lead = (first.getDay() + 6) % 7, dim = new Date(y, m + 1, 0).getDate(), td = ymd(now());
+  var h = '<div class="card"><div class="cnav"><button class="ib" data-a="vPrev" aria-label="Previous month">' + ic('left') + '</button><b>' + MON[m] + ' ' + y + '</b><span style="display:flex;gap:6px;align-items:center"><button class="link" data-a="vToday">Today</button><button class="ib" data-a="vNext" aria-label="Next month">' + ic('right') + '</button></span></div><div class="cal">';
+  ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach(function (d) { h += '<div class="wd">' + d + '</div>'; });
+  for (var i = 0; i < lead; i++) h += '<div class="d x"></div>';
+  for (var d = 1; d <= dim; d++) {
+    var ds = y + '-' + pad(m + 1) + '-' + pad(d);
+    h += '<button class="d' + (ds === td ? ' today' : '') + (ds === VM.sel ? ' sel' : '') + '" data-a="vPick" data-v="' + ds + '">' + d + vTags(ds) + '</button>';
+  }
+  h += '</div><div class="mut" style="margin-top:8px">HEM Hematology, URI Urinalysis, CHE Chemistry, ED Solo coverage, ER Northdale Solo coverage. This snapshot covers ' + shortDate(sn.f) + ' – ' + shortDate(sn.e) + '.</div></div>';
+  var ds2 = VM.sel, a = sn.map[ds2];
+  h += '<div class="card"><h3>' + DOWL[pd(ds2).getDay()] + ', ' + shortDate(ds2) + '</h3>';
+  if (!a) h += '<div class="mut">' + (ds2 < sn.f || ds2 > sn.e ? 'Not in this snapshot.' : 'Nothing scheduled.') + '</div>';
+  else a.forEach(function (e) {
+    if (e.b === 'off') { h += '<div class="mut">Day off</div>'; return; }
+    var st = at(ds2, e.st), en = at(ds2, e.en); if (en <= st) en = addD(en, 1);
+    h += '<div style="margin-top:6px">' + benchChip(e.b) + '</div><div class="mut" style="margin-top:4px">' + t12(e.st) + ' – ' + t12(e.en) + (en.getDate() !== st.getDate() ? ' (ends next day)' : '') + '</div>' + (BENCH[e.b].solo ? '<div class="note">Solo coverage.</div>' : '');
+  });
+  return h + '</div>';
+}
+function vUp() {
+  var sn = VM.sn, t = ymd(now()), keys = Object.keys(sn.map).filter(function (k) { return k >= t && sn.map[k].some(function (e) { return e.b !== 'off'; }); }).sort(), h = '<div class="card"><h3>Upcoming</h3>';
+  if (!keys.length) return h + '<div class="mut">No shifts ahead in this snapshot, which ends ' + shortDate(sn.e) + '. Ask for a new link.</div></div>';
+  keys.slice(0, 31).forEach(function (ds) {
+    sn.map[ds].forEach(function (e) {
+      if (e.b === 'off') return;
+      h += '<div class="row" style="border-bottom:1px solid var(--line);padding:8px 0"><div><b>' + dayLabel(ds) + '</b><div class="mut">' + t12(e.st) + ' – ' + t12(e.en) + '</div></div>' + benchChip(e.b) + '</div>';
+    });
+  });
+  return h + '</div>';
+}
+function vIcsView() {
+  var h = '<div class="card"><h3>Add To My Calendar</h3><div class="mut">Adds these shifts to your phone’s Calendar app as a copy. It does not update. Ask for a new link after a change.</div><button class="btn" data-a="vIcs">Download Calendar File</button><div class="note">Then tap the file and choose Add All.</div></div>';
+  if (!VM.preview) h += '<div class="card"><h3>Saved On This Phone</h3><div class="mut">This schedule is saved in this browser until a newer link is opened. A Home Screen icon keeps its own storage and may not have it. Open the link in the browser to see it.</div></div>';
+  return h;
+}
+function vAct(a, v) {
+  switch (a) {
+    case 'vTab': VM.tab = v; vRender(); window.scrollTo(0, 0); break;
+    case 'vPrev': VM.m--; if (VM.m < 0) { VM.m = 11; VM.y--; } vRender(); break;
+    case 'vNext': VM.m++; if (VM.m > 11) { VM.m = 0; VM.y++; } vRender(); break;
+    case 'vToday': var t = now(); VM.y = t.getFullYear(); VM.m = t.getMonth(); VM.sel = ymd(t); vRender(); break;
+    case 'vPick': VM.sel = v; vRender(); break;
+    case 'vIcs': sendIcs(VM.sn); break;
+    case 'vUseNew': try { localStorage.setItem(VKEY, JSON.stringify({ code: VM.fresh.code, t: VM.fresh.t })); } catch (e) {} clearHash(); vStart(VM.fresh); break;
+    case 'vKeep': clearHash(); vStart(VM.other); break;
+    case 'vSaved': var sv = readSaved(); if (sv) unpackSnap(sv.code).then(readSnap).then(function (sn) { sn.code = sv.code; clearHash(); vStart(sn); }).catch(function () { toast('The saved schedule could not be opened.'); }); break;
+    case 'vBack': clearHash(); location.reload(); break;
+  }
+}
+
 /* ---------- start ---------- */
 (function () {
   var sp = $('splash'); if (!sp) return;
@@ -1586,10 +1850,12 @@ setInterval(function () { if (tab === 'home' && !sheetOpen() && !walking && !doc
   sp.addEventListener('click', hide);
   setTimeout(hide, 5400);
 })();
-render();
-if (!S.ui.tourDone) showTour(0);
-else if (!S.ui.walkDone) startWalk(0);
-flush();
+if (!bootViewer()) {
+  render();
+  if (!S.ui.tourDone) showTour(0);
+  else if (!S.ui.walkDone) startWalk(0);
+  flush();
+}
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
 }
